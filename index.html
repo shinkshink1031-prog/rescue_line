@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>RCJ 得点計算（特定チェックポイント停止数反映）</title>
+<style>
+body { font-family: Arial; margin: 40px; }
+input { width: 50px; padding: 4px; }
+table { border-collapse: collapse; margin-top: 20px; }
+th, td { border: 1px solid #444; padding: 6px; text-align: center; }
+.result { margin-top: 20px; padding: 20px; border: 2px solid #444; border-radius: 8px; background: #f8f8f8; }
+</style>
+</head>
+<body>
+
+<h2>RCJ Rescue Line 得点計算</h2>
+
+<label>チェックポイントの数:</label>
+<input type="number" id="checkpoint_count" value="3" min="1" oninput="updateTable()"><br><br>
+
+<label>救助乗算に影響する停止数を入力するチェックポイント:</label>
+<select id="rescue_stop_cp" onchange="calculate()"></select><br><br>
+
+<div id="table_container"></div>
+
+<fieldset>
+    <legend>救助ボール成功人数</legend>
+    <label>ボール成功人数: <input type="number" id="black_count" value="0" min="0" oninput="calculate()"></label>
+</fieldset>
+
+<div class="result" id="result"></div>
+
+<script>
+const SCORES = {
+    "バンプ": 10,
+    "障害物": 20,
+    "シーソー": 20,
+    "ギャップ": 10,
+    "交差点": 10,
+    "傾斜路": 10,
+    "タイル": 5
+};
+
+let checkpointCount = 3;
+function updateRescueCPSelect() {
+    const select = document.getElementById("rescue_stop_cp");
+    select.innerHTML = ""; // 既存オプションをクリア
+    for (let i = 1; i <= checkpointCount; i++) {
+        const option = document.createElement("option");
+        option.value = i;
+        option.text = `CP${i}`;
+        select.appendChild(option);
+    }
+}
+
+function updateTable() {
+    let newCount = parseInt(document.getElementById("checkpoint_count").value);
+    if (isNaN(newCount) || newCount < 1) newCount = 1;
+    checkpointCount = newCount;
+
+    const container = document.getElementById("table_container");
+    container.innerHTML = "";
+
+    const table = document.createElement("table");
+    const header = document.createElement("tr");
+    header.innerHTML = "<th>種類</th>";
+    for (let i = 1; i <= checkpointCount; i++) {
+        header.innerHTML += `<th>CP${i}<br>停止数<br><input type="number" id="stop_${i}" value="0" min="0" style="width:50px;" oninput="calculate()"></th>`;
+    }
+    table.appendChild(header);
+
+    for (const kind in SCORES) {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${kind}</td>`;
+        for (let i = 1; i <= checkpointCount; i++) {
+            row.innerHTML += `<td><input type="number" name="${kind}_${i}" value="0" min="0" style="width:50px;" oninput="calculate()"></td>`;
+        }
+        table.appendChild(row);
+    }
+
+    container.appendChild(table);
+    updateRescueCPSelect(); // チェックポイント数変更時に select も更新
+    calculate();
+
+}
+
+function calculate() {
+    let total = 0;
+
+    // タイル減点用は各CPごとの停止数を使う
+    for (let i = 1; i <= checkpointCount; i++) {
+        let stops = parseInt(document.getElementById(`stop_${i}`).value) || 0;
+
+        for (const kind in SCORES) {
+            let input = document.getElementsByName(`${kind}_${i}`)[0];
+            let val = parseInt(input.value) || 0;
+            let pts = (kind === "タイル") ? Math.max(0, 5 - stops * 2) : SCORES[kind];
+            total += val * pts;
+        }
+    }
+
+    // 救助人数
+    const black = parseInt(document.getElementById("black_count").value) || 0;
+
+    // どのチェックポイントの停止数を救助乗算に反映するか
+    const cpForRescue = parseInt(document.getElementById("rescue_stop_cp").value);
+    const stopsForRescue = parseInt(document.getElementById(`stop_${cpForRescue}`).value) || 0;
+
+    const adjustedRescueMultiplier = Math.max(0, Math.pow(1.4, black) - stopsForRescue * 0.05);
+
+    // ゴールボーナスは全停止数合計から減点
+    let totalStops = 0;
+    for (let i = 1; i <= checkpointCount; i++) {
+        totalStops += parseInt(document.getElementById(`stop_${i}`).value) || 0;
+    }
+    const adjustedGoalBonus = Math.max(0, 60 - totalStops * 5);
+
+    const final_score = (total + adjustedGoalBonus) * adjustedRescueMultiplier;
+
+    document.getElementById("result").innerHTML = `
+        <p>合計得点（チェックポイントのみ）: ${total} 点</p>
+        <p>ゴールボーナス: ${adjustedGoalBonus} 点</p>
+        <p>救助乗算: ${adjustedRescueMultiplier.toFixed(2)}</p>
+        <h3>最終得点: ${final_score.toFixed(2)} 点</h3>
+    `;
+}
+
+window.onload = updateTable;
+</script>
+
+</body>
+</html>
